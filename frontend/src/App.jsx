@@ -301,7 +301,7 @@ export default function App() {
         )}
 
         <footer style={{ marginTop: 24, fontSize: 13, color: '#6b7280' }}>
-          Routes: OSRM (OpenStreetMap) · Geocoding: Nominatim · Weather: Open-Meteo (free, no key).
+          Routes: OSRM (OpenStreetMap) · Geocoding: Open-Meteo · Weather: Open-Meteo (free, no key).
           Risk thresholds and load rules follow the Spotter.Ai assessment brief.
         </footer>
       </main>
