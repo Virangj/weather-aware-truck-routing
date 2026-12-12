@@ -180,6 +180,13 @@ def get_routes(origin, destination):
                 routes.append(alt)
                 break
 
+    # Drop absurd detours: on a short trip the via-point offsets can
+    # produce alternatives many times longer than the direct route.
+    # Fewer than 3 routes is better than a nonsensical option.
+    routes = [routes[0]] + [
+        r for r in routes[1:] if r["distance"] <= 1.6 * routes[0]["distance"]
+    ]
+
     out = []
     for r in routes:
         out.append(
