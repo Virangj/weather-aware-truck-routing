@@ -56,21 +56,32 @@ def geocode(query):
         return _geocode_nominatim(query)
 
 
+def _open_meteo_search(name, count=5):
+    resp = requests.get(
+        "https://geocoding-api.open-meteo.com/v1/search",
+        params={"name": name, "count": count, "language": "en", "format": "json"},
+        headers=HEADERS,
+        timeout=TIMEOUT,
+    )
+    resp.raise_for_status()
+    return resp.json().get("results") or []
+
+
 def _geocode_open_meteo(query):
     # "Dallas, TX" -> search "Dallas", prefer a result in Texas if the
     # suffix names a state/region we can match.
+    # "Malad Mumbai" -> the full phrase finds nothing, so search "Malad"
+    # and pick the candidate nearest to the context place ("Mumbai").
     name, _, suffix = query.partition(",")
     name = name.strip() or query.strip()
     suffix = suffix.strip().lower()
     try:
-        resp = requests.get(
-            "https://geocoding-api.open-meteo.com/v1/search",
-            params={"name": name, "count": 5, "language": "en", "format": "json"},
-            headers=HEADERS,
-            timeout=TIMEOUT,
-        )
-        resp.raise_for_status()
-        results = resp.json().get("results") or []
+        results = _open_meteo_search(name)
+        context_words = []
+        if not results and len(name.split()) > 1:
+            words = name.split()
+            context_words = words[1:]
+            results = _open_meteo_search(words[0], count=10)
     except (requests.RequestException, ValueError, AttributeError) as exc:
         raise UpstreamError(f"Geocoding service unavailable: {exc}")
     if not results:
@@ -79,9 +90,22 @@ def _geocode_open_meteo(query):
     if suffix:
         for r in results:
             region = (r.get("admin1") or "").lower()
-            if suffix and (suffix == region or region.startswith(suffix)):
+            if suffix == region or region.startswith(suffix):
                 chosen = r
                 break
+    elif context_words and len(results) > 1:
+        try:
+            context = _open_meteo_search(" ".join(context_words), count=1)
+        except (requests.RequestException, ValueError, AttributeError):
+            context = []
+        if context:
+            clat, clon = context[0]["latitude"], context[0]["longitude"]
+            chosen = min(
+                results,
+                key=lambda r: haversine_miles(
+                    clat, clon, r["latitude"], r["longitude"]
+                ),
+            )
     display = ", ".join(
         part
         for part in (chosen.get("name"), chosen.get("admin1"), chosen.get("country"))
