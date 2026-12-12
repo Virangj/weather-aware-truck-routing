@@ -1,7 +1,7 @@
 """External API clients and route/checkpoint construction.
 
 APIs used (all free, no key required):
-- Geocoding: Nominatim (OpenStreetMap) — https://nominatim.openstreetmap.org
+- Geocoding: Open-Meteo — https://geocoding-api.open-meteo.com (Nominatim fallback)
 - Routing:   OSRM public demo server — https://router.project-osrm.org
 - Weather:   Open-Meteo — https://api.open-meteo.com
 
@@ -10,6 +10,7 @@ view turns into a clean 502 JSON response instead of a crash.
 """
 
 import math
+import re
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -50,6 +51,10 @@ def geocode(query):
     as a fallback, but it returns non-JSON block pages to some datacenter
     IPs (observed on Render), so it cannot be the only path.
     """
+    # Normalise punctuation people actually type: "Malad/ Mumbai",
+    # "Dallas - TX", extra spaces. Commas are kept (state suffix).
+    query = re.sub(r"[/\\|;:()\[\]{}<>@#]+", " ", query)
+    query = re.sub(r"\s+", " ", query).strip(" ,")
     try:
         return _geocode_open_meteo(query)
     except UpstreamError:
