@@ -17,7 +17,7 @@ heatmap along the trip corridor with a 0–48 hour forecast slider.
 | Frontend | React 18 + Vite, Leaflet (OpenStreetMap tiles) |
 | Backend | Django 5.1 (plain `JsonResponse` views — no DRF needed), `requests` |
 | Routing | OSRM public demo server (`router.project-osrm.org`) |
-| Geocoding | Nominatim (OpenStreetMap) |
+| Geocoding | Open-Meteo (Nominatim fallback) |
 | Weather | Open-Meteo (free, no API key) |
 
 No API keys are required anywhere. All routing, weather and risk logic
@@ -77,7 +77,7 @@ Request body:
 
 | Field | Notes |
 |---|---|
-| `origin`, `destination` | Place names, resolved by Nominatim |
+| `origin`, `destination` | Place names, resolved by Open-Meteo geocoding |
 | `departure` | ISO 8601 date/time (UTC assumed if no offset given) |
 | `load_weight_lb` | 1–100,000 lb |
 | `interval_miles` | `10`, `25` (default) or `50` — weather checkpoint spacing |
@@ -167,7 +167,7 @@ returns the same string as `ranking_reason`.
 
 ## How the pieces work
 
-1. **Geocode** — origin/destination are resolved with Nominatim.
+1. **Geocode** — origin/destination are resolved with Open-Meteo geocoding (Nominatim fallback).
 2. **Routes** — OSRM is asked for a direct route. The public OSRM demo
    server usually returns only one alternative per corridor even when asked
    for three, so two more options are built by routing through via-points
@@ -225,7 +225,7 @@ spotter-assessment/
 │   ├── config/                   # settings, urls, wsgi, dev CORS middleware
 │   └── routing_app/
 │       ├── risk.py               # thresholds, conversions, load rules, ranking
-│       ├── services.py           # Nominatim / OSRM / Open-Meteo, checkpoints
+│       ├── services.py           # Open-Meteo / OSRM clients, checkpoints
 │       ├── views.py              # POST /api/routes/, GET /api/health/
 │       ├── urls.py
 │       └── tests.py              # 14 tests, run offline
