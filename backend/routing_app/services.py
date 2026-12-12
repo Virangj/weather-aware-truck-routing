@@ -55,7 +55,10 @@ def geocode(query):
         resp.raise_for_status()
     except requests.RequestException as exc:
         raise UpstreamError(f"Geocoding service unavailable: {exc}")
-    results = resp.json()
+    try:
+        results = resp.json()
+    except ValueError:
+        raise UpstreamError("Geocoding service returned an unreadable response.")
     if not results:
         raise UpstreamError(f"Could not find a location for '{query}'.")
     first = results[0]
@@ -135,7 +138,10 @@ def _osrm_route(points):
         resp.raise_for_status()
     except requests.RequestException:
         return None
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError:
+        return None
     if data.get("code") != "Ok" or not data.get("routes"):
         return None
     return data["routes"][0]
@@ -278,7 +284,14 @@ def fetch_weather(checkpoints):
         resp.raise_for_status()
     except requests.RequestException as exc:
         raise UpstreamError(f"Weather service unavailable: {exc}")
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError:
+        raise UpstreamError("Weather service returned an unreadable response.")
+    if isinstance(data, dict) and data.get("error"):
+        raise UpstreamError(
+            f"Weather service error: {data.get('reason', 'unknown reason')}"
+        )
     series = data if isinstance(data, list) else [data]
     out = []
     for entry in series:

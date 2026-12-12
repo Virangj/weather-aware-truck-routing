@@ -107,6 +107,11 @@ def plan_routes(request):
         rank_routes(routes)
     except services.UpstreamError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
+    except Exception as exc:  # never return an HTML 500 to the frontend
+        return JsonResponse(
+            {"error": f"Unexpected server error ({type(exc).__name__}: {exc})"},
+            status=502,
+        )
 
     return JsonResponse(
         {
