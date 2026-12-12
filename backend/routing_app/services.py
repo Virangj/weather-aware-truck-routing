@@ -11,6 +11,7 @@ view turns into a clean 502 JSON response instead of a crash.
 
 import math
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -62,14 +63,29 @@ def geocode(query):
 
 
 def _open_meteo_search(name, count=5):
-    resp = requests.get(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        params={"name": name, "count": count, "language": "en", "format": "json"},
-        headers=HEADERS,
-        timeout=TIMEOUT,
-    )
-    resp.raise_for_status()
-    return resp.json().get("results") or []
+    # One retry: the geocoding API occasionally rate-limits datacenter
+    # IPs, and a single transient failure should not fail the trip.
+    last_exc = None
+    for attempt in range(2):
+        try:
+            resp = requests.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={
+                    "name": name,
+                    "count": count,
+                    "language": "en",
+                    "format": "json",
+                },
+                headers=HEADERS,
+                timeout=TIMEOUT,
+            )
+            resp.raise_for_status()
+            return resp.json().get("results") or []
+        except (requests.RequestException, ValueError) as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(1.5)
+    raise last_exc
 
 
 def _geocode_open_meteo(query):
