@@ -44,7 +44,53 @@ def haversine_miles(lat1, lon1, lat2, lon2):
 
 
 def geocode(query):
-    """Resolve a place name to (lat, lon, display_name) via Nominatim."""
+    """Resolve a place name to (lat, lon, display_name).
+
+    Primary: Open-Meteo's geocoding API (free, no key). Nominatim is kept
+    as a fallback, but it returns non-JSON block pages to some datacenter
+    IPs (observed on Render), so it cannot be the only path.
+    """
+    try:
+        return _geocode_open_meteo(query)
+    except UpstreamError:
+        return _geocode_nominatim(query)
+
+
+def _geocode_open_meteo(query):
+    # "Dallas, TX" -> search "Dallas", prefer a result in Texas if the
+    # suffix names a state/region we can match.
+    name, _, suffix = query.partition(",")
+    name = name.strip() or query.strip()
+    suffix = suffix.strip().lower()
+    try:
+        resp = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": name, "count": 5, "language": "en", "format": "json"},
+            headers=HEADERS,
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+        results = resp.json().get("results") or []
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        raise UpstreamError(f"Geocoding service unavailable: {exc}")
+    if not results:
+        raise UpstreamError(f"Could not find a location for '{query}'.")
+    chosen = results[0]
+    if suffix:
+        for r in results:
+            region = (r.get("admin1") or "").lower()
+            if suffix and (suffix == region or region.startswith(suffix)):
+                chosen = r
+                break
+    display = ", ".join(
+        part
+        for part in (chosen.get("name"), chosen.get("admin1"), chosen.get("country"))
+        if part
+    )
+    return float(chosen["latitude"]), float(chosen["longitude"]), display or query
+
+
+def _geocode_nominatim(query):
     try:
         resp = requests.get(
             NOMINATIM_URL,
